@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx shadcn@latest add button card badge input skeleton tabs separator dropdown-menu sheet dialog avatar scroll-area tooltip --yes)"
+    ]
+  }
+}
