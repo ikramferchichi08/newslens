@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { BiasBadge } from "@/components/stories/bias-indicators";
+import { RewrittenArticleDialog } from "@/components/story-detail/rewritten-article";
 
 type BiasLabel = "Far Left" | "Left" | "Lean Left" | "Center" | "Lean Right" | "Right" | "Far Right";
 
@@ -11,6 +14,7 @@ type StoryArticle = {
   url: string;
   source_name: string;
   bias_score: number;
+  factuality_score: number;
   bias_label: string;
   bias_color: string;
   tone_score: number;
@@ -28,6 +32,7 @@ type Story = {
 };
 
 export function StoryCard({ story }: { story: Story }) {
+  const [isRewriteOpen, setIsRewriteOpen] = useState(false);
   const total = story.bias_spread.left + story.bias_spread.center + story.bias_spread.right;
   const leftPct = total > 0 ? (story.bias_spread.left / total) * 100 : 0;
   const centerPct = total > 0 ? (story.bias_spread.center / total) * 100 : 0;
@@ -88,6 +93,28 @@ export function StoryCard({ story }: { story: Story }) {
           ))}
         </div>
       )}
+
+      <Button
+        variant="outline"
+        className="w-full"
+        onClick={() => setIsRewriteOpen(true)}
+      >
+        Read AI Reformulation
+      </Button>
+
+      <RewrittenArticleDialog
+        open={isRewriteOpen}
+        onOpenChange={setIsRewriteOpen}
+        title={story.title}
+        articles={story.articles.map((a) => ({
+          url: a.url,
+          source_name: a.source_name,
+          bias_score: a.bias_score,
+          factuality_score: a.factuality_score,
+          tone_score: a.tone_score,
+        }))}
+        themes={story.theme_key ? story.theme_key.split(", ") : []}
+      />
 
       {/* Sources list */}
       <div className="space-y-1.5">

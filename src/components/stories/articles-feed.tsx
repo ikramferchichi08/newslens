@@ -6,6 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card } from "@/components/ui/card";
 
+interface ArticlesFeedProps {
+  countryFilter: string;
+  toneFilter: "" | "positive" | "neutral" | "negative";
+}
+
 type BiasFilter = "all" | "left" | "center" | "right";
 
 type Article = {
@@ -28,12 +33,15 @@ type Article = {
 
 type ApiResponse = {
   articles: Article[];
-  pagination: {
+  pagination?: {
     page: number;
     limit: number;
     total: number;
     totalPages: number;
   };
+  total?: number;
+  totalPages?: number;
+  error?: string;
 };
 
 const filterOptions: { value: BiasFilter; label: string; color: string }[] = [
@@ -61,7 +69,7 @@ function ArticleSkeleton() {
   );
 }
 
-export function ArticlesFeed() {
+export function ArticlesFeed({ countryFilter, toneFilter }: ArticlesFeedProps) {
   const [articles, setArticles] = useState<Article[]>([]);
   const [filter, setFilter] = useState<BiasFilter>("all");
   const [page, setPage] = useState(1);
@@ -79,19 +87,36 @@ export function ArticlesFeed() {
       if (filter !== "all") {
         params.set("bias", filter);
       }
+      if (countryFilter.trim()) {
+        params.set("country", countryFilter.trim());
+      }
+      if (toneFilter) {
+        params.set("tone", toneFilter);
+      }
 
       const res = await fetch(`/api/articles?${params}`);
       const data: ApiResponse = await res.json();
 
-      setArticles(data.articles);
-      setTotalPages(data.pagination.totalPages);
-      setTotal(data.pagination.total);
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to fetch articles");
+      }
+
+      const safeArticles = Array.isArray(data.articles) ? data.articles : [];
+      const safeTotalPages = data.pagination?.totalPages ?? data.totalPages ?? 1;
+      const safeTotal = data.pagination?.total ?? data.total ?? safeArticles.length;
+
+      setArticles(safeArticles);
+      setTotalPages(safeTotalPages);
+      setTotal(safeTotal);
     } catch (err) {
       console.error("Failed to fetch articles:", err);
+      setArticles([]);
+      setTotalPages(1);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [page, filter]);
+  }, [page, filter, countryFilter, toneFilter]);
 
   useEffect(() => {
     fetchArticles();

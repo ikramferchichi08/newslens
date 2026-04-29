@@ -6,11 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card } from "@/components/ui/card";
 
+interface StoriesFeedProps {
+  countryFilter: string;
+  toneFilter: "" | "positive" | "neutral" | "negative";
+}
+
 type StoryArticle = {
   id: number;
   url: string;
   source_name: string;
   bias_score: number;
+  factuality_score: number;
   bias_label: string;
   bias_color: string;
   tone_score: number;
@@ -33,6 +39,7 @@ type ApiResponse = {
   page: number;
   limit: number;
   totalPages: number;
+  error?: string;
 };
 
 function StorySkeleton() {
@@ -50,7 +57,7 @@ function StorySkeleton() {
   );
 }
 
-export function StoriesFeed() {
+export function StoriesFeed({ countryFilter, toneFilter }: StoriesFeedProps) {
   const [stories, setStories] = useState<Story[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -66,17 +73,31 @@ export function StoriesFeed() {
         limit: "10",
         min_sources: String(minSources),
       });
+      if (countryFilter.trim()) {
+        params.set("country", countryFilter.trim());
+      }
+      if (toneFilter) {
+        params.set("tone", toneFilter);
+      }
       const res = await fetch(`/api/stories?${params}`);
       const data: ApiResponse = await res.json();
-      setStories(data.stories || []);
+
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to fetch stories");
+      }
+
+      setStories(Array.isArray(data.stories) ? data.stories : []);
       setTotalPages(data.totalPages || 1);
       setTotal(data.total || 0);
     } catch (err) {
       console.error("Failed to fetch stories:", err);
+      setStories([]);
+      setTotalPages(1);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [page, minSources]);
+  }, [page, minSources, countryFilter, toneFilter]);
 
   useEffect(() => {
     fetchStories();
@@ -111,6 +132,8 @@ export function StoriesFeed() {
       {!loading && (
         <p className="text-sm text-muted-foreground">
           {total} stories found with {minSources}+ sources
+          {countryFilter.trim() ? ` in country "${countryFilter.trim()}"` : ""}
+          {toneFilter ? ` with ${toneFilter} tone` : ""}
         </p>
       )}
 
