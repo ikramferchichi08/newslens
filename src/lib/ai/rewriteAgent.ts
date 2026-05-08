@@ -1,11 +1,9 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { generateText } from "ai";
 import { Readability } from "@mozilla/readability";
 import { JSDOM } from "jsdom";
 
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
+// Ollama API endpoint
+const OLLAMA_API_URL = process.env.OLLAMA_API_URL || "http://localhost:11434";
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "mistral:latest";
 
 const HTML_ENTITY_MAP: Record<string, string> = {
   "&nbsp;": " ",
@@ -327,7 +325,7 @@ export async function rewriteStoryLocal(
   return `${lead}\n\n${body}`;
 }
 
-/* ---------- Main agent (Gemini) ---------- */
+/* ---------- Main agent (Ollama/Mistral) ---------- */
 export async function rewriteStory(
   title: string,
   articles: RewriteArticle[],
@@ -379,15 +377,33 @@ ${sourceBlocks}
 
 Write the reformulated article body only:`;
 
-  const result = await generateText({
-    model: google("gemini-2.0-flash"),
-    prompt,
-    maxRetries: 1,
-  });
+  try {
+    const response = await fetch(`${OLLAMA_API_URL}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: OLLAMA_MODEL,
+        prompt,
+        stream: false,
+        temperature: 0.3,
+      }),
+    });
 
-  if (!result.text || result.text.length < 20) {
-    throw new Error("Gemini returned empty response");
+    if (!response.ok) {
+      throw new Error(`Ollama API error: ${response.status}`);
+    }
+
+    const data = (await response.json()) as { response?: string };
+    const result = data.response?.trim() || "";
+
+    if (!result || result.length < 20) {
+      throw new Error("Ollama returned empty response");
+    }
+
+    return result;
+  } catch (err) {
+    throw new Error(
+      `Ollama generation failed: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
-
-  return result.text;
 }

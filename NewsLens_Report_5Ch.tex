@@ -1,0 +1,605 @@
+\documentclass[12pt, a4paper, twoside]{report}
+\usepackage[english]{babel}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{shapes, arrows, positioning}
+
+% Configuration
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+\lstset{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{red},
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=2,
+    backgroundcolor=\color{lightgray!10}
+}
+
+% Header and Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\thepage}
+\fancyhead[RE]{\rightmark}
+\fancyhead[LO]{\leftmark}
+\renewcommand{\headrulewidth}{0.5pt}
+
+\title{\textbf{NewsLens}\\[0.5cm] \Large Intelligent News Aggregation Platform with Media Bias Analysis}
+\author{Team NewsLens: Khaled, Haider, Malek, Ikram}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+NewsLens is an intelligent news aggregation platform that ingests GDELT global event data every 30 minutes via n8n automation, clusters articles using semantic embeddings (Google Text Embedding 004), and generates AI summaries with Mistral (OLLAMA local model). The system analyzes media bias patterns across left, center, and right-leaning sources, detects coverage blind spots, and presents balanced perspectives to users through an interactive React UI powered by Next.js. This report documents the complete technical implementation across data pipeline, AI/ML processing, backend/frontend architecture, and deployment infrastructure in five focused chapters.
+\end{abstract}
+
+\newpage
+
+\tableofcontents
+
+\newpage
+
+\chapter{System Overview and Architecture}
+
+\section{Project Vision}
+
+NewsLens combats media bias and misinformation by:
+\begin{itemize}
+    \item Ingesting GDELT events every 30 minutes via n8n automation
+    \item Storing articles and metadata in Supabase PostgreSQL with vector embeddings
+    \item Clustering semantically similar articles using cosine similarity ($\geq 0.78$)
+    \item Analyzing bias distribution across ideological spectrums
+    \item Detecting ``blind spots'' (underreported topics from single bias direction)
+    \item Generating AI summaries via Mistral (OLLAMA local model)
+    \item Displaying interactive bias analysis visualizations in React UI
+\end{itemize}
+
+\section{Technology Stack}
+
+\begin{table}[H]
+    \centering
+    \caption{Complete Technology Stack}
+    \label{tab:tech-stack}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Layer} & \textbf{Component} & \textbf{Technology} \\
+        \midrule
+        \multirow{3}{*}{Frontend} & Framework & Next.js 16.1.6 \\
+        & UI Library & React 19.2.3 + shadcn/ui \\
+        & Styling & Tailwind CSS 4 \\
+        \midrule
+        \multirow{2}{*}{Backend} & Runtime & Next.js API Routes (serverless) \\
+        & Language & TypeScript 5.9.3 \\
+        \midrule
+        \multirow{4}{*}{Data \& AI} & Database & Supabase PostgreSQL + pgvector \\
+        & Data Source & GDELT 2.0 (Global Event Data) \\
+        & Data Pipeline & n8n (every 30 min) \\
+        & Vector Search & HNSW index \\
+        \midrule
+        \multirow{2}{*}{AI/ML} & Embeddings & Google Text Embedding 004 (768 dims) \\
+        & LLM & Mistral (OLLAMA - Local Machine) \\
+        \midrule
+        Deployment & Platform & Vercel (frontend + API) \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{System Architecture}
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[node distance=2cm, font=\small]
+        \node (gdelt) [draw, rectangle, fill=purple!20, minimum width=2cm] {GDELT 2.0};
+        \node (n8n) [draw, rectangle, fill=cyan!20, right=of gdelt] {n8n\\(30 min)};
+        \node (supabase) [draw, rectangle, fill=red!20, right=of n8n] {Supabase DB};
+        
+        \node (embedding) [draw, rectangle, fill=orange!20, below=1.5cm of n8n] {Embeddings\\(Google)};
+        \node (clustering) [draw, rectangle, fill=orange!20, right=of embedding] {Clustering\\Engine};
+        
+        \node (api) [draw, rectangle, fill=yellow!20, below=1.5cm of embedding] {API Routes};
+        \node (mistral) [draw, rectangle, fill=blue!20, left=of api] {Mistral\\(OLLAMA)};
+        
+        \node (frontend) [draw, rectangle, fill=green!20, below=of api] {React\\Frontend};
+        \node (user) [draw, rectangle, below=of frontend] {Users};
+        
+        \draw [->, thick] (gdelt) -- (n8n);
+        \draw [->, thick] (n8n) -- (supabase);
+        \draw [->, thick] (supabase) -- (embedding);
+        \draw [->, thick] (supabase) -- (clustering);
+        \draw [->, thick] (embedding) -- (api);
+        \draw [->, thick] (clustering) -- (api);
+        \draw [->, thick] (api) -- (mistral);
+        \draw [->, thick] (api) -- (frontend);
+        \draw [->, thick] (frontend) -- (user);
+        \draw [->, thick] (mistral) -- (api);
+    \end{tikzpicture}
+    \caption{End-to-End System Architecture}
+\end{figure}
+
+\section{Team and Organization}
+
+\begin{itemize}
+    \item \textbf{Khaled}: Lead Developer — full-stack architecture, deployment infrastructure, database design
+    \item \textbf{Haider}: Frontend Developer — Next.js UI, React components, visualizations, UX
+    \item \textbf{Malek}: Backend Engineer — API routes, clustering logic, AI integration, authentication
+    \item \textbf{Ikram}: Data Engineer — source curation, n8n pipelines, bias analysis, testing
+\end{itemize}
+
+\chapter{Data Pipeline and AI/ML Processing}
+
+\section{GDELT Data Ingestion}
+
+\subsection{GDELT 2.0 Overview}
+GDELT (Global Event Data on Location and Tone) provides structured event and article data:
+\begin{itemize}
+    \item \textbf{Event Records}: Structured global events with location and tone metadata
+    \item \textbf{Articles}: URLs and metadata from worldwide news sources
+    \item \textbf{Themes}: GDELT taxonomy (e.g., \texttt{CRISISLEX\_VIOLENCE}, \texttt{TAX\_ECON\_PRICE})
+    \item \textbf{Tone}: Sentiment scores ranging -100 (negative) to +100 (positive)
+    \item \textbf{Coverage}: 500K+ articles per day from diverse sources
+\end{itemize}
+
+\subsection{n8n Automation Pipeline}
+\begin{itemize}
+    \item \textbf{Trigger}: Every 30 minutes via webhook
+    \item \textbf{Fetch}: Retrieves latest GDELT articles with URLs and metadata
+    \item \textbf{Normalize}: Standardizes article fields (title, description, source URL)
+    \item \textbf{Deduplicate}: Checks SHA-256 url\_hash against existing articles
+    \item \textbf{Store}: Inserts into Supabase articles table
+    \item \textbf{Queue}: Triggers embedding generation for new articles
+\end{itemize}
+
+\section{Vector Embeddings and Semantic Clustering}
+
+\subsection{Embedding Model}
+\begin{itemize}
+    \item \textbf{Model}: Google Text Embedding 004
+    \item \textbf{Dimension}: 768-dimensional vectors
+    \item \textbf{Input}: Concatenated article title + description
+    \item \textbf{Indexing}: HNSW (Hierarchical Navigable Small World) for $O(\log N)$ search
+    \item \textbf{Similarity Metric}: Cosine similarity with threshold $\geq 0.78$
+\end{itemize}
+
+\subsection{Story Clustering Algorithm}
+Multi-stage clustering approach:
+\begin{enumerate}
+    \item \textbf{Similarity Computation}: Calculate cosine similarity between embeddings
+    \item \textbf{Clique-Based Grouping}: Merge articles with similarity $\geq 0.78$
+    \item \textbf{Event-Token Guard}: Use shared keywords to prevent overly broad merges
+    \item \textbf{Bias Distribution Analysis}: Analyze source bias scores
+    \item \textbf{Blind Spot Detection}: Flag stories where $>80\%$ articles from one bias direction
+\end{enumerate}
+
+\subsection{Clustering Parameters}
+\begin{table}[H]
+    \centering
+    \caption{Clustering Configuration}
+    \label{tab:cluster-params}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Parameter} & \textbf{Value} & \textbf{Purpose} \\
+        \midrule
+        STORY\_CLUSTER\_THRESHOLD & 0.78 & Cosine similarity cutoff \\
+        MIN\_MEMBER\_SCORE & 0.5 & Min quality per article \\
+        AVG\_MEMBER\_SCORE & 0.6 & Min average cluster quality \\
+        MIN\_SHARED\_TOKENS & 2 & Min shared keywords \\
+        MIN\_OVERLAP\_RATIO & 0.4 & Min keyword overlap ratio \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Bias Detection and Analysis}
+
+\subsection{Bias Scoring System}
+Each news source receives a bias score on scale $-3$ (far left) to $+3$ (far right):
+\begin{equation}
+    \text{bias\_score} \in \{-3, -2, -1, 0, 1, 2, 3\}
+\end{equation}
+
+\subsection{Bias Distribution}
+\begin{table}[H]
+    \centering
+    \caption{Bias Score Mapping and Colors}
+    \label{tab:bias-map}
+    \begin{tabular}{|l|l|l|l|}
+        \toprule
+        \textbf{Score} & \textbf{Label} & \textbf{Color} & \textbf{Hex} \\
+        \midrule
+        -3 & Far Left & Blue & \#3B82F6 \\
+        -1 to 1 & Center & Gray & \#6B7280 \\
+        +3 & Far Right & Red & \#EF4444 \\
+        Blind Spot & Underreported & Amber & \#F59E0B \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Blind Spot Detection}
+A story is marked as a blind spot when:
+\begin{equation}
+    \max(\text{left}, \text{center}, \text{right}) > 0.8 \times \text{total\_articles}
+\end{equation}
+This indicates coverage dominated by a single ideological perspective.
+
+\section{Mistral LLM Integration (OLLAMA)}
+
+\subsection{Local Model Configuration}
+\begin{itemize}
+    \item \textbf{Model}: Mistral (via OLLAMA)
+    \item \textbf{Endpoint}: \texttt{http://localhost:11434/api/generate}
+    \item \textbf{Deployment}: Local machine (no cloud dependencies)
+    \item \textbf{Cost}: Zero API fees (fully local)
+\end{itemize}
+
+\subsection{Summary Generation}
+Two summary types generated and cached:
+\begin{enumerate}
+    \item \textbf{Neutral Summary}: Balanced overview from multiple perspectives
+    \item \textbf{Comparative Summary}: Side-by-side analysis of left vs. center vs. right viewpoints
+\end{enumerate}
+
+\subsection{Rewrite Agent}
+AI-powered alternative phrasings to:
+\begin{itemize}
+    \item Reduce emotional language
+    \item Highlight evidence-based facts
+    \item Present counterarguments fairly
+    \item Suggest alternative perspectives
+\end{itemize}
+
+\chapter{Implementation: Backend, Frontend, and Database}
+
+\section{Backend Architecture}
+
+\subsection{API Routes and Endpoints}
+\begin{table}[H]
+    \centering
+    \caption{Core API Endpoints}
+    \label{tab:api-endpoints}
+    \begin{tabular}{|l|l|}
+        \toprule
+        \textbf{Endpoint} & \textbf{Purpose} \\
+        \midrule
+        GET /api/articles & Paginated articles with filters \\
+        GET /api/stories & Clustered stories with bias distribution \\
+        POST /api/stories & Trigger story clustering \\
+        GET /api/sources & All sources with bias/factuality \\
+        POST /api/check-bias & Analyze bias indicators \\
+        POST /api/update-bias & Update source bias scores \\
+        GET /api/health & System health status \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Authentication}
+\begin{itemize}
+    \item \textbf{Provider}: Supabase Auth
+    \item \textbf{Methods}: OAuth 2.0 (Google, GitHub), Magic Links
+    \item \textbf{Session}: JWT-based with refresh tokens
+    \item \textbf{RLS}: Row-Level Security on user-specific tables
+\end{itemize}
+
+\section{Database Schema}
+
+\subsection{Core Tables}
+
+\subsubsection{Sources}
+\begin{itemize}
+    \item \texttt{id} (UUID): Unique identifier
+    \item \texttt{name} (TEXT): Source name
+    \item \texttt{bias\_score} (FLOAT): $-3$ to $+3$ scale
+    \item \texttt{factuality\_score} (INT): 1–5 rating
+    \item \texttt{country} (TEXT): Country of origin
+    \item \texttt{created\_at} (TIMESTAMP): Ingestion time
+\end{itemize}
+
+\subsubsection{Articles}
+\begin{itemize}
+    \item \texttt{id} (UUID): Primary key
+    \item \texttt{source\_id} (UUID): FK to sources
+    \item \texttt{title}, \texttt{description} (TEXT): Article metadata
+    \item \texttt{url\_hash} (TEXT UNIQUE): SHA-256 for deduplication
+    \item \texttt{embedding} (vector(768)): Semantic vector
+    \item \texttt{published\_at} (TIMESTAMP): Publication date
+\end{itemize}
+
+\subsubsection{Stories}
+\begin{itemize}
+    \item \texttt{id} (UUID): Primary key
+    \item \texttt{title} (TEXT): Story headline
+    \item \texttt{bias\_distribution} (JSONB): \{left, center, right\} counts
+    \item \texttt{is\_blindspot} (BOOLEAN): Underreported flag
+    \item \texttt{article\_count} (INT): Number of articles
+    \item \texttt{created\_at} (TIMESTAMP): Creation time
+\end{itemize}
+
+\subsubsection{Support Tables}
+\begin{itemize}
+    \item \texttt{story\_articles}: Join table (many-to-many)
+    \item \texttt{profiles}: User profile information
+    \item \texttt{reading\_history}: User engagement tracking
+    \item \texttt{ai\_cache}: Cached summaries (aggressive due to free tier)
+\end{itemize}
+
+\subsection{Indexing Strategy}
+\begin{table}[H]
+    \centering
+    \caption{Key Database Indexes}
+    \label{tab:indexes}
+    \begin{tabular}{|l|l|}
+        \toprule
+        \textbf{Table.Column} & \textbf{Index Type} \\
+        \midrule
+        articles.source\_id & B-tree \\
+        articles.published\_at & B-tree \\
+        articles.url\_hash & Unique \\
+        articles.embedding & HNSW (pgvector) \\
+        stories.created\_at & B-tree \\
+        stories.is\_blindspot & B-tree \\
+        reading\_history.(user\_id, read\_at) & B-tree \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Frontend Architecture}
+
+\subsection{Technology}
+\begin{itemize}
+    \item \textbf{Framework}: Next.js 16.1.6 with App Router
+    \item \textbf{Language}: TypeScript 5.9.3 (strict mode)
+    \item \textbf{UI Library}: React 19.2.3 + shadcn/ui components
+    \item \textbf{Styling}: Tailwind CSS 4 with custom bias colors
+    \item \textbf{Data Fetching}: SWR for server-side caching
+\end{itemize}
+
+\subsection{Key Components}
+\begin{table}[H]
+    \centering
+    \caption{Primary React Components}
+    \label{tab:components}
+    \begin{tabular}{|l|l|}
+        \toprule
+        \textbf{Component} & \textbf{Purpose} \\
+        \midrule
+        ArticleCard & Display single article metadata \\
+        ArticlesFeed & Paginated article list \\
+        BiasIndicators & Visual bias distribution (pie/bar) \\
+        StoriesFeed & Clustered story view \\
+        StoryCard & Story summary with preview \\
+        RewrittenArticle & Alternative phrasing display \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{UI Features}
+\begin{itemize}
+    \item \textbf{Stories Feed}: Chronological clusters with bias visualization
+    \item \textbf{Story Detail}: Full story, linked articles by bias, summaries
+    \item \textbf{Source Directory}: Filterable list of news sources
+    \item \textbf{Dashboard}: User history, bias exposure stats, bookmarks
+    \item \textbf{Bias Filters}: By country, tone, theme, bias direction
+\end{itemize}
+
+\chapter{Deployment, Operations, and Future Roadmap}
+
+\section{Hosting and Infrastructure}
+
+\subsection{Deployment Architecture}
+\begin{table}[H]
+    \centering
+    \caption{Deployment Components}
+    \label{tab:deployment}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Component} & \textbf{Hosting} & \textbf{Details} \\
+        \midrule
+        Frontend & Vercel & Next.js with auto CI/CD from GitHub \\
+        API Routes & Vercel Serverless & 10s standard timeout, 60s on Edge \\
+        Database & Supabase PostgreSQL & EU region with backups \\
+        Data Pipeline & n8n & Every 30 min execution \\
+        Embeddings & Google Cloud & Text Embedding 004 API \\
+        LLM & Local Machine & Mistral via OLLAMA \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Environment Variables}
+\begin{table}[H]
+    \centering
+    \caption{Required Configuration}
+    \label{tab:env}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Variable} & \textbf{Purpose} & \textbf{Scope} \\
+        \midrule
+        NEXT\_PUBLIC\_SUPABASE\_URL & DB connection & Public \\
+        NEXT\_PUBLIC\_SUPABASE\_ANON\_KEY & Client auth & Public \\
+        SUPABASE\_SERVICE\_ROLE\_KEY & Admin ops & Secret \\
+        OLLAMA\_API\_URL & OLLAMA endpoint & Local \\
+        OLLAMA\_MODEL & LLM model name & Local \\
+        GDELT\_API\_KEY & Data fetch & Secret \\
+        N8N\_WEBHOOK\_URL & Pipeline trigger & Secret \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Performance and Monitoring}
+
+\subsection{Performance Targets}
+\begin{table}[H]
+    \centering
+    \caption{System Performance Benchmarks}
+    \label{tab:benchmarks}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Metric} & \textbf{Target} & \textbf{Notes} \\
+        \midrule
+        Page Load Time & $<2$ seconds & Stories feed (95th percentile) \\
+        API Response & $<500$ ms & Most endpoints \\
+        Story Generation & $<30$ seconds & Full clustering pipeline \\
+        Vector Search & $<100$ ms & 100K+ articles \\
+        Database Query & $<100$ ms & With HNSW indexes \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Monitoring}
+\begin{itemize}
+    \item \textbf{Health Checks}: /api/health endpoint for uptime monitoring
+    \item \textbf{Error Tracking}: Logs with structured JSON format
+    \item \textbf{Database Metrics}: Query performance, connection pool status
+    \item \textbf{API Metrics}: Response times, error rates, request volume
+\end{itemize}
+
+\section{Development Workflow}
+
+\subsection{Project Structure}
+\begin{verbatim}
+newslens-main/
+├── src/
+│   ├── app/api/        # API routes
+│   ├── components/     # React components
+│   ├── lib/
+│   │   ├── ai/        # AI/ML functions
+│   │   ├── bias/      # Bias analysis
+│   │   └── supabase/  # DB clients
+│   ├── types/         # TypeScript types
+│   └── hooks/         # Custom hooks
+├── supabase/migrations/  # Database migrations
+├── public/            # Static assets
+└── package.json       # Dependencies
+\end{verbatim}
+
+\subsection{Build Commands}
+\begin{table}[H]
+    \centering
+    \caption{Development Commands}
+    \label{tab:commands}
+    \begin{tabular}{|l|l|}
+        \toprule
+        \textbf{Command} & \textbf{Purpose} \\
+        \midrule
+        npm run dev & Development server (port 3000) \\
+        npm run build & Production build \\
+        npm run start & Production server \\
+        npm run lint & ESLint validation \\
+        npm run type-check & TypeScript check \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Security and Privacy}
+
+\subsection{Data Protection}
+\begin{itemize}
+    \item \textbf{Authentication}: Supabase Auth with OAuth 2.0
+    \item \textbf{RLS}: Row-level security on user-specific tables
+    \item \textbf{Encryption}: HTTPS for all communications
+    \item \textbf{Data Storage}: No full article content (only title, description, links)
+\end{itemize}
+
+\subsection{Compliance}
+\begin{itemize}
+    \item \textbf{Copyright}: Fair use via brief excerpts and source links
+    \item \textbf{GDPR}: User data isolation and deletion mechanisms
+    \item \textbf{Rate Limiting}: API rate limiting to prevent abuse
+\end{itemize}
+
+\section{Testing and Evaluation}
+
+\subsection{Clustering Quality Metrics}
+\begin{itemize}
+    \item \textbf{Precision}: Percentage of correctly grouped articles
+    \item \textbf{Recall}: Percentage of actual similar articles found
+    \item \textbf{F1 Score}: Harmonic mean of precision and recall
+\end{itemize}
+
+\subsection{User Engagement Metrics}
+\begin{itemize}
+    \item \textbf{Stories per Day}: Number of new clustered stories
+    \item \textbf{Article Coverage}: Unique articles from diverse sources
+    \item \textbf{Blind Spot Detection}: Underreported topics identified
+    \item \textbf{User Retention}: Daily and monthly active users
+\end{itemize}
+
+\chapter{Future Roadmap and Conclusion}
+
+\section{3–6 Month Roadmap}
+
+\begin{enumerate}
+    \item \textbf{Enhanced Clustering}: Fine-tuned domain-specific embeddings
+    \item \textbf{Advanced Filtering}: Stance detection and sentiment analysis
+    \item \textbf{Real-Time Updates}: WebSocket-based live story clustering
+    \item \textbf{Community Features}: User comments, voting, social sharing
+    \item \textbf{Mobile Responsiveness}: Improved mobile UI/UX
+\end{enumerate}
+
+\section{6–12 Month Roadmap}
+
+\begin{enumerate}
+    \item \textbf{Mobile Applications}: Native iOS and Android apps
+    \item \textbf{Fact-Checking Integration}: APIs from fact-checking services
+    \item \textbf{Multi-Language Support}: Expand beyond English news
+    \item \textbf{Knowledge Graphs}: Entity linking and relationship extraction
+    \item \textbf{Personalized Recommendations}: ML-based content suggestions
+    \item \textbf{Explainability}: LIME/SHAP for model interpretation
+\end{enumerate}
+
+\section{Conclusion}
+
+NewsLens represents a comprehensive solution to media bias and information bubbles in news consumption. Through integration of GDELT global event data, n8n automation pipelines, semantic embeddings, and local Mistral LLM inference, the platform successfully:
+
+\begin{itemize}
+    \item \textbf{Aggregates News}: Real-time GDELT data every 30 minutes
+    \item \textbf{Analyzes Bias}: Quantifies and visualizes ideological patterns
+    \item \textbf{Clusters Stories}: Intelligent grouping of semantically similar articles
+    \item \textbf{Detects Blind Spots}: Identifies underreported topics
+    \item \textbf{Generates Summaries}: AI-powered multi-perspective analysis
+    \item \textbf{Empowers Users}: Interactive exploration of diverse news viewpoints
+\end{itemize}
+
+The architecture prioritizes scalability with serverless functions, vector databases, and efficient caching. The team's collaborative expertise in full-stack development, backend engineering, AI/ML, and data analysis has produced a robust, feature-rich platform with clear pathways for continued enhancement.
+
+\appendix
+
+\section*{Glossary}
+
+\begin{itemize}
+    \item \textbf{Bias Score}: Numerical value (-3 to +3) indicating ideological leaning of a news source
+    \item \textbf{Blind Spot}: Story where >80\% of articles come from sources with same bias direction
+    \item \textbf{Clustering}: Process of grouping semantically similar articles together
+    \item \textbf{Embedding}: 768-dimensional numerical vector representing semantic meaning
+    \item \textbf{GDELT}: Global Event Data on Location and Tone; comprehensive news event database
+    \item \textbf{HNSW}: Hierarchical Navigable Small World algorithm for vector similarity search
+    \item \textbf{OLLAMA}: Local LLM runtime environment
+    \item \textbf{pgvector}: PostgreSQL extension enabling vector similarity operations
+    \item \textbf{RLS}: Row-Level Security; database policies restricting data per user
+\end{itemize}
+
+\section*{References}
+
+\begin{itemize}
+    \item Next.js Documentation: \url{https://nextjs.org/docs}
+    \item Supabase Documentation: \url{https://supabase.com/docs}
+    \item Google Text Embedding: \url{https://ai.google.dev/}
+    \item GDELT Project: \url{https://www.gdeltproject.org/}
+    \item Vercel AI SDK: \url{https://sdk.vercel.ai/}
+    \item Tailwind CSS: \url{https://tailwindcss.com/}
+    \item pgvector: \url{https://github.com/pgvector/pgvector}
+    \item OLLAMA: \url{https://ollama.ai/}
+\end{itemize}
+
+\end{document}

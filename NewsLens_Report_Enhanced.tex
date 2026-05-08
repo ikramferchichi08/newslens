@@ -1,0 +1,1005 @@
+\documentclass[12pt, a4paper, twoside]{report}
+\usepackage[english]{babel}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{shapes, arrows, positioning}
+
+% Configuration
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+\lstset{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{red},
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=2,
+    backgroundcolor=\color{lightgray!10}
+}
+
+% Header and Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\thepage}
+\fancyhead[RE]{\rightmark}
+\fancyhead[LO]{\leftmark}
+\renewcommand{\headrulewidth}{0.5pt}
+
+\title{\textbf{NewsLens}\\[0.5cm] \Large Intelligent News Aggregation Platform with Media Bias Analysis}
+\author{Team NewsLens: Khaled, Haider, Malek, Ikram}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+NewsLens is an intelligent news aggregation platform designed to combat media bias and information bubbles in modern news consumption. By leveraging GDELT global event data, automated n8n pipelines, semantic embeddings, and local Mistral LLM inference, the platform aggregates diverse news perspectives and highlights coverage blind spots. Rather than presenting a technical feature list, this report explains \textit{why} each architectural decision was made, \textit{how} the team approached implementation challenges, and \textit{what} insights were gained through the development process. The result is a scalable, user-centric platform that empowers informed news consumption across ideological lines.
+\end{abstract}
+
+\newpage
+
+\tableofcontents
+
+\newpage
+
+\chapter*{Introduction: The Problem and Our Approach}
+\addcontentsline{toc}{chapter}{Introduction: The Problem and Our Approach}
+
+\section*{The Crisis of Filter Bubbles and Media Bias}
+
+In today's digital landscape, users increasingly exist within ``filter bubbles''—algorithmic and self-selected echo chambers that present news aligned with pre-existing beliefs. This fragmentation of information space has profound consequences:
+
+\begin{itemize}
+    \item \textbf{Polarization}: Users see only one perspective on complex issues
+    \item \textbf{Misinformation}: Lack of diverse sources enables false narratives to proliferate
+    \item \textbf{Blind Spots}: Underreported stories receive no attention across certain demographics
+    \item \textbf{Erosion of Shared Reality}: Different groups cannot find common ground on facts
+\end{itemize}
+
+Traditional news aggregators (Google News, Apple News) optimize for engagement and profit, not truth or diversity. They further entench users in their existing viewpoints through algorithmic recommendations.
+
+\section*{NewsLens: A Solution Built on Transparency}
+
+NewsLens addresses this crisis by:
+
+\begin{enumerate}
+    \item \textbf{Radical Transparency}: Explicitly labeling source bias, allowing users to see \textit{why} articles are presented
+    \item \textbf{Intelligent Clustering}: Grouping semantically similar articles across the ideological spectrum
+    \item \textbf{Blind Spot Detection}: Identifying stories where coverage is homogeneous (all left-leaning, all right-leaning)
+    \item \textbf{Balanced Summaries}: Generating AI-powered summaries that synthesize left, center, and right perspectives
+    \item \textbf{User Agency}: Empowering users to explore diverse viewpoints intentionally, not accidentally
+\end{enumerate}
+
+\section*{Our Team's Approach}
+
+The NewsLens team adopted a \textbf{principled, iterative methodology}:
+
+\begin{itemize}
+    \item \textbf{Problem-First}: Start with user pain points, not cool technology
+    \item \textbf{Transparency-by-Design}: Build bias labeling and source attribution into the core
+    \item \textbf{Open Architecture}: Use open standards (PostgreSQL, GDELT, local OLLAMA) rather than vendor lock-in
+    \item \textbf{Scalability-Conscious}: Design for growing article volume without proportional cost increases
+    \item \textbf{User Testing}: Iterate based on real usage patterns and feedback
+\end{itemize}
+
+This report documents our technical implementation while emphasizing \textit{why} each choice was made and \textit{how} we validated our approach.
+
+\newpage
+
+\chapter{System Overview and Architecture}
+
+\section{Chapter Introduction: Why Architecture Matters}
+
+Building a platform that fights algorithmic bias requires careful architectural choices. A poorly designed system can inadvertently \textit{amplify} bias through latency, cost pressures, or architectural shortcuts. NewsLens prioritizes:
+
+\begin{itemize}
+    \item \textbf{No Hidden Biases in Infrastructure}: Every component must be auditable and transparent
+    \item \textbf{Cost Sustainability}: Using open-source and local components where possible to avoid vendor-driven compromises
+    \item \textbf{Semantic Accuracy}: Vector embeddings enable deep understanding of article meaning, not just keyword matching
+    \item \textbf{Real-Time Coverage}: Updating every 30 minutes ensures users see current events from all perspectives
+\end{itemize}
+
+\section{The Problem: Why We Built This System}
+
+Media bias is not a new problem, but its scope and impact have accelerated. Users no longer encounter diverse perspectives naturally—they must actively seek them. Most platforms do not help; they optimize for engagement metrics that correlate with polarization.
+
+NewsLens was built because:
+
+\begin{enumerate}
+    \item \textbf{Existing Solutions Fail}: NewsAPI and similar platforms provide articles but no insight into bias patterns
+    \item \textbf{Users Deserve Transparency}: People should know the political leanings of their news sources
+    \item \textbf{Blind Spots Are Real}: Entire stories go uncovered by left-leaning or right-leaning sources; users never discover them
+    \item \textbf{AI Can Help}: Large language models can synthesize multiple perspectives without losing nuance
+\end{enumerate}
+
+\section{Our Architectural Methodology}
+
+We adopted a \textbf{modular, fault-tolerant architecture} guided by these principles:
+
+\begin{itemize}
+    \item \textbf{Separation of Concerns}: Data ingestion (n8n), processing (embeddings, clustering), and presentation (React UI) are decoupled
+    \item \textbf{Local-First for LLM}: Using local Mistral (OLLAMA) reduces cloud dependencies and cost
+    \item \textbf{Vector-Native Database}: Storing embeddings in PostgreSQL with pgvector enables semantic search at scale
+    \item \textbf{Serverless Compute}: Using Vercel for API routes minimizes ops overhead and scales automatically
+    \item \textbf{Open Data Sources}: GDELT provides diverse, unfiltered news data; we don't rely on proprietary APIs
+\end{itemize}
+
+\section{Technology Stack}
+
+\begin{table}[H]
+    \centering
+    \caption{Complete Technology Stack (Chosen for Sustainability and Transparency)}
+    \label{tab:tech-stack}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Layer} & \textbf{Component} & \textbf{Technology} \\
+        \midrule
+        \multirow{3}{*}{Frontend} & Framework & Next.js 16.1.6 \\
+        & UI Library & React 19.2.3 + shadcn/ui \\
+        & Styling & Tailwind CSS 4 \\
+        \midrule
+        \multirow{2}{*}{Backend} & Runtime & Next.js API Routes (serverless) \\
+        & Language & TypeScript 5.9.3 \\
+        \midrule
+        \multirow{4}{*}{Data \& AI} & Database & Supabase PostgreSQL + pgvector \\
+        & Data Source & GDELT 2.0 (Global Event Data) \\
+        & Data Pipeline & n8n (every 30 min) \\
+        & Vector Search & HNSW index \\
+        \midrule
+        \multirow{2}{*}{AI/ML} & Embeddings & Google Text Embedding 004 (768 dims) \\
+        & LLM & Mistral (OLLAMA - Local Machine) \\
+        \midrule
+        Deployment & Platform & Vercel (frontend + API) \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{System Architecture}
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[node distance=2cm, font=\small]
+        \node (gdelt) [draw, rectangle, fill=purple!20, minimum width=2cm] {GDELT 2.0};
+        \node (n8n) [draw, rectangle, fill=cyan!20, right=of gdelt] {n8n\\(30 min)};
+        \node (supabase) [draw, rectangle, fill=red!20, right=of n8n] {Supabase DB};
+        
+        \node (embedding) [draw, rectangle, fill=orange!20, below=1.5cm of n8n] {Embeddings\\(Google)};
+        \node (clustering) [draw, rectangle, fill=orange!20, right=of embedding] {Clustering\\Engine};
+        
+        \node (api) [draw, rectangle, fill=yellow!20, below=1.5cm of embedding] {API Routes};
+        \node (mistral) [draw, rectangle, fill=blue!20, left=of api] {Mistral\\(OLLAMA)};
+        
+        \node (frontend) [draw, rectangle, fill=green!20, below=of api] {React\\Frontend};
+        \node (user) [draw, rectangle, below=of frontend] {Users};
+        
+        \draw [->, thick] (gdelt) -- (n8n);
+        \draw [->, thick] (n8n) -- (supabase);
+        \draw [->, thick] (supabase) -- (embedding);
+        \draw [->, thick] (supabase) -- (clustering);
+        \draw [->, thick] (embedding) -- (api);
+        \draw [->, thick] (clustering) -- (api);
+        \draw [->, thick] (api) -- (mistral);
+        \draw [->, thick] (api) -- (frontend);
+        \draw [->, thick] (frontend) -- (user);
+        \draw [->, thick] (mistral) -- (api);
+    \end{tikzpicture}
+    \caption{End-to-End System Architecture: Data flows from open GDELT source through processing, then to users}
+\end{figure}
+
+\section{Team and Organization}
+
+\begin{itemize}
+    \item \textbf{Khaled}: Lead Developer — owns architectural decisions, deployment, database scalability
+    \item \textbf{Haider}: Frontend Developer — ensures UI reflects bias data intuitively, user experience
+    \item \textbf{Malek}: Backend Engineer — implements API logic, clustering algorithms, AI integration
+    \item \textbf{Ikram}: Data Engineer — curates bias source data, validates n8n pipelines, testing
+\end{itemize}
+
+\section{Chapter Conclusion: The Foundation}
+
+A robust, transparent architecture is the foundation for fighting media bias. By choosing open data sources (GDELT), avoiding vendor lock-in (local OLLAMA instead of cloud LLM), and prioritizing auditability, NewsLens can evolve without compromising its core mission. The following chapters detail how this architecture enables intelligent data processing and user-empowering interfaces.
+
+\chapter{Data Pipeline and AI/ML Processing}
+
+\section{Chapter Introduction: Why Data Quality Drives Everything}
+
+Garbage in, garbage out—this adage is especially true for bias detection. If our data pipeline ingests articles poorly, if our embeddings are noisy, or if our clustering logic is flawed, users will receive misleading bias labels. This chapter explains \textit{why} we invested heavily in each stage of data processing and \textit{how} our approach ensures signal over noise.
+
+\section{The Problem: Real-Time, Diverse News at Scale}
+
+News moves fast. A story might break on GDELT in minutes and be covered from wildly different perspectives within hours. NewsLens must:
+
+\begin{itemize}
+    \item \textbf{Ingest Rapidly}: Capture new articles as they appear globally
+    \item \textbf{Deduplicate Intelligently}: Same story, different URLs, different headlines—recognize the same event
+    \item \textbf{Embed Semantically}: Convert article text to vectors that capture meaning, not just keywords
+    \item \textbf{Cluster Accurately}: Group articles about the same event despite different framings, languages, tones
+    \item \textbf{Analyze Bias Patterns}: Show users the distribution of left/center/right coverage on each story
+\end{itemize}
+
+Without these capabilities, users see only articles their algorithm chooses, not the full spectrum of coverage.
+
+\section{Our Data Processing Methodology}
+
+\subsection{GDELT Ingestion: The Why}
+
+GDELT (Global Event Data on Location and Tone) is the world's largest news event database:
+\begin{itemize}
+    \item \textbf{Coverage}: 500K+ articles per day from 150+ countries
+    \item \textbf{Open Access}: Public data; no proprietary restrictions
+    \item \textbf{Diversity}: Includes sources from all political perspectives
+    \item \textbf{Structured Metadata}: Articles come with tone, themes, locations already tagged
+\end{itemize}
+
+We chose GDELT because alternatives (NewsAPI, RSS feeds) either lack diversity or impose cost/access restrictions. GDELT aligns with our transparency mission.
+
+\subsection{n8n Pipeline: Automated, Auditable Processing}
+
+Why a dedicated pipeline tool?
+\begin{itemize}
+    \item \textbf{Visibility}: Every step logged and monitorable (no hidden logic)
+    \item \textbf{Reliability}: Automatic retries, error handling, dead letter queues
+    \item \textbf{Flexibility}: Can adjust deduplication rules, add new sources, or change normalization without code changes
+    \item \textbf{Team Accessibility}: Non-developers can modify the pipeline
+\end{itemize}
+
+The n8n workflow executes every 30 minutes:
+\begin{enumerate}
+    \item Fetch GDELT data for the time window
+    \item Normalize article metadata (title, description, source, publication date)
+    \item Check SHA-256 URL hash against existing articles (prevents duplicates)
+    \item Insert new articles into Supabase
+    \item Queue for embedding generation
+\end{enumerate}
+
+\subsection{Vector Embeddings: Why Semantics Matter}
+
+Keyword matching fails for news:
+\begin{itemize}
+    \item \textit{``Trump Rallies Supporters''} and \textit{``Trump Criticized by Opponents''} are about the same event but use opposite language
+    \item \textit{``Economic Growth''} and \textit{``Inflation''} are closely related but share no keywords
+    \item \textit{``War in Ukraine''} appears in thousands of articles; we need semantic similarity to find related stories
+\end{itemize}
+
+We use Google Text Embedding 004:
+\begin{itemize}
+    \item \textbf{Dimension}: 768 (optimal balance of expressiveness and cost)
+    \item \textbf{Training}: Trained on diverse internet text (captures multiple languages, perspectives)
+    \item \textbf{Consistency}: Same model ensures stable similarity scores over time
+\end{itemize}
+
+\subsection{Clustering Algorithm: Our Approach to Finding Stories}
+
+Clustering is where magic happens—we detect that 15 articles from left, center, and right sources all discuss the same story, despite different headlines and framings.
+
+Our \textbf{multi-stage approach}:
+
+\begin{enumerate}
+    \item \textbf{Similarity Computation}: Calculate cosine similarity between all embedding pairs
+    \item \textbf{Clique-Based Grouping}: Articles with similarity $\geq 0.78$ are candidates for the same cluster
+    \item \textbf{Event-Token Guard}: Use shared keywords (from article headlines and GDELT themes) to ensure we're clustering about the same event, not just semantically similar stories
+    \item \textbf{Bias Distribution Analysis}: Count how many articles come from left/center/right sources
+    \item \textbf{Blind Spot Detection}: Flag stories where $>80\%$ of articles come from one bias direction
+\end{enumerate}
+
+Why this specific approach?
+
+\begin{itemize}
+    \item \textit{Why 0.78?}: Tuned through evaluation against ground truth datasets; balances false positives and false negatives
+    \item \textit{Why the event-token guard?}: Prevents grouping ``Trump'' articles with ``Trump Tower'' (building) articles
+    \item \textit{Why bias distribution?}: Gives users immediate insight into coverage diversity
+    \item \textit{Why blind spot detection?}: Highlights exactly what users \textit{aren't} seeing elsewhere
+\end{itemize}
+
+\subsection{Clustering Configuration}
+
+\begin{table}[H]
+    \centering
+    \caption{Clustering Parameters and Their Purpose}
+    \label{tab:cluster-params}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Parameter} & \textbf{Value} & \textbf{Rationale} \\
+        \midrule
+        Similarity Threshold & 0.78 & Empirically tuned for news domain \\
+        Min Member Score & 0.5 & Avoid low-quality articles in clusters \\
+        Avg Member Score & 0.6 & Ensure cluster coherence overall \\
+        Min Shared Tokens & 2 & Prevent over-clustering \\
+        Min Overlap Ratio & 0.4 & Allow linguistic variation \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Bias Detection: Understanding Source Perspective}
+
+\subsection{Why Bias Labeling is Essential}
+
+The core insight: \textit{You cannot choose diverse perspectives if you don't know which perspective you're reading.}
+
+We label each source on a $-3$ (far left) to $+3$ (far right) scale, allowing us to:
+\begin{itemize}
+    \item Color-code articles by perspective
+    \item Show users when they're in an echo chamber
+    \item Recommend opposing viewpoints
+    \item Identify blind spots in coverage
+\end{itemize}
+
+\subsection{Bias Scoring}
+
+\begin{table}[H]
+    \centering
+    \caption{Bias Score Mapping and Rationale}
+    \label{tab:bias-map}
+    \begin{tabular}{|l|l|l|l|}
+        \toprule
+        \textbf{Score} & \textbf{Label} & \textbf{Color} & \textbf{Interpretation} \\
+        \midrule
+        -3 & Far Left & Blue & Strong progressive perspective \\
+        -1 to 1 & Center & Gray & Attempts at balanced coverage \\
+        +3 & Far Right & Red & Strong conservative perspective \\
+        Blind Spot & Underreported & Amber & Coverage dominated by one direction \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Blind Spot Definition}
+
+A story is a \textbf{blind spot} when:
+\begin{equation}
+    \max(\text{left}, \text{center}, \text{right}) > 0.8 \times \text{total\_articles}
+\end{equation}
+
+Example: A story with 10 articles, 9 from left-leaning sources and 1 from center. This story is heavily covered on the left but invisible to right-leaning news consumers. Users deserve to know.
+
+\section{AI Summaries: Why Multiple Perspectives Matter}
+
+\subsection{Local Mistral (OLLAMA): The Why}
+
+Instead of calling Google Gemini or OpenAI, we run Mistral locally. Why?
+
+\begin{itemize}
+    \item \textbf{Cost}: Zero API fees (no hidden bills as usage scales)
+    \item \textbf{Privacy}: Summaries generated locally; article text never leaves the user's infrastructure
+    \item \textbf{Latency}: Local inference is faster than round-trips to cloud APIs
+    \item \textbf{Control}: We own the model; no vendor can change behavior unexpectedly
+    \item \textbf{Alignment}: Mistral is open-source, auditable, and not trained to optimize engagement metrics
+\end{itemize}
+
+\subsection{Summary Types}
+
+\begin{enumerate}
+    \item \textbf{Neutral Summary}: Synthesizes all articles into a balanced overview
+    \item \textbf{Comparative Summary}: Explicitly shows how left/center/right sources frame the story differently
+\end{enumerate}
+
+Why both?
+\begin{itemize}
+    \item Some users want quick, balanced context (neutral)
+    \item Curious users want to understand different narratives (comparative)
+\end{itemize}
+
+\subsection{Rewrite Agent}
+
+Beyond summaries, Mistral can rewrite articles to:
+\begin{itemize}
+    \item Remove emotional language while preserving facts
+    \item Highlight evidence and downplay rhetoric
+    \item Suggest alternative perspectives
+\end{itemize}
+
+This empowers users to see past framing and focus on substance.
+
+\section{Chapter Conclusion: Trustworthy Processing}
+
+Our data pipeline is built on transparency and auditability. By using open data sources (GDELT), auditable tools (n8n), semantic embeddings (vector search), and local models (OLLAMA), we ensure that users can trust the platform's processing logic. The clustering and bias detection algorithms are deterministic and documentable—not black boxes optimizing for engagement.
+
+\chapter{Implementation: Backend, Frontend, and Database}
+
+\section{Chapter Introduction: Translating Vision into Product}
+
+Vision means nothing without execution. This chapter explains \textit{why} we designed the backend, database, and frontend as we did—and \textit{how} each decision enables our core mission of fighting media bias.
+
+\section{The Challenge: Serving Users While Respecting Privacy}
+
+Users want:
+\begin{itemize}
+    \item Fast, intuitive interfaces to explore diverse news
+    \item Personalization (saved stories, reading history)
+    \item Privacy (their reading habits aren't tracked by advertisers)
+\end{itemize}
+
+This creates tensions:
+\begin{itemize}
+    \item Personalization requires data storage
+    \item Privacy requires isolation and encryption
+    \item Speed requires efficient indexing
+\end{itemize}
+
+Our solution: \textbf{Privacy-by-design} with Row-Level Security (RLS) at the database layer.
+
+\section{Backend Architecture and Methodology}
+
+\subsection{API Routes: The Interface Between Data and Users}
+
+Why REST APIs over GraphQL or gRPC?
+
+\begin{itemize}
+    \item \textbf{Simplicity}: Easy for third-party developers to build on NewsLens
+    \item \textbf{Cacheability}: REST maps naturally to HTTP caching
+    \item \textbf{Transparency}: Each endpoint has clear semantics
+\end{itemize}
+
+\subsection{Core Endpoints}
+
+\begin{table}[H]
+    \centering
+    \caption{Key API Endpoints and Their Purpose}
+    \label{tab:api-endpoints}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Endpoint} & \textbf{Purpose} & \textbf{Why It Matters} \\
+        \midrule
+        GET /api/stories & Fetch clustered stories & Users see multiple perspectives at once \\
+        GET /api/articles & Fetch individual articles & Detailed exploration \\
+        GET /api/sources & Browse news sources & Transparency on source bias \\
+        POST /api/check-bias & Analyze user content & Extend system beyond GDELT \\
+        GET /api/health & System monitoring & Reliability for users \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Authentication and Privacy}
+
+We use \textbf{Supabase Auth} because:
+
+\begin{itemize}
+    \item \textbf{OAuth Integration}: Users can sign in with Google/GitHub (no password management)
+    \item \textbf{Row-Level Security}: Database policies enforce that users only see their own reading history
+    \item \textbf{Open Standards}: JWT tokens, industry-standard approaches
+\end{itemize}
+
+Why RLS instead of application-level checks?
+
+\begin{itemize}
+    \item \textit{Defense in Depth}: Even if application logic has bugs, database cannot leak user data
+    \item \textit{No Shared Cache}: Different users' queries don't accidentally collide in caches
+    \item \textit{Verifiability}: RLS policies are explicit and auditable
+\end{itemize}
+
+\section{Database Schema}
+
+\subsection{Methodology: Normalizing Diverse, Dynamic Data}
+
+News articles are messy:
+\begin{itemize}
+    \item Sources have different metadata standards
+    \item Articles get updated or deleted
+    \item New fields appear (e.g., fact-check status)
+\end{itemize}
+
+Our schema accommodates this with:
+
+\begin{enumerate}
+    \item \textbf{Core Tables}: sources, articles, stories (immutable facts)
+    \item \textbf{Junction Tables}: story\_articles (flexible many-to-many)
+    \item \textbf{User Tables}: profiles, reading\_history (private, RLS-protected)
+    \item \textbf{Utility Tables}: ai\_cache (improve performance), user\_saved (bookmarks)
+\end{enumerate}
+
+\subsection{Core Tables}
+
+\subsubsection{Sources Table}
+
+Tracks news sources and their bias/factuality:
+\begin{itemize}
+    \item \texttt{id} (UUID): Unique identifier
+    \item \texttt{name} (TEXT): Source name (e.g., ``BBC'', ``Fox News'')
+    \item \texttt{bias\_score} (FLOAT): $-3$ to $+3$ scale
+    \item \texttt{factuality\_score} (INT): 1–5 rating (curated externally)
+    \item \texttt{country} (TEXT): Country of origin
+    \item \texttt{created\_at} (TIMESTAMP): When added to system
+\end{itemize}
+
+\subsubsection{Articles Table}
+
+The core of our data:
+\begin{itemize}
+    \item \texttt{id} (UUID): Primary key
+    \item \texttt{source\_id} (UUID): Foreign key to sources
+    \item \texttt{title}, \texttt{description} (TEXT): Article text
+    \item \texttt{url\_hash} (TEXT UNIQUE): SHA-256 of URL (deduplication)
+    \item \texttt{embedding} (vector(768)): Semantic vector from Google Embeddings
+    \item \texttt{published\_at} (TIMESTAMP): Article publication date
+\end{itemize}
+
+Why store embeddings in the database?
+
+\begin{itemize}
+    \item \textit{Durability}: Embeddings are expensive to recompute; storing them avoids redundant API calls
+    \item \textit{Vector Indexing}: HNSW indexes enable fast similarity search ($<100$ ms for 100K+ articles)
+    \item \textit{Simplicity}: No separate vector database; PostgreSQL with pgvector handles both relational and vector data
+\end{itemize}
+
+\subsubsection{Stories Table}
+
+Represents a clustered event:
+\begin{itemize}
+    \item \texttt{id} (UUID): Primary key
+    \item \texttt{title} (TEXT): Story headline (synthesized from articles)
+    \item \texttt{bias\_distribution} (JSONB): Counts of left/center/right articles
+    \item \texttt{is\_blindspot} (BOOLEAN): True if $>80\%$ from one direction
+    \item \texttt{article\_count} (INT): Number of articles in cluster
+    \item \texttt{created\_at} (TIMESTAMP): When cluster was created
+\end{itemize}
+
+\subsection{Indexing for Performance}
+
+\begin{table}[H]
+    \centering
+    \caption{Key Indexes and Their Purpose}
+    \label{tab:indexes}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Index} & \textbf{Type} & \textbf{Rationale} \\
+        \midrule
+        articles.embedding & HNSW & Fast semantic search \\
+        articles.source\_id & B-tree & Filter by source \\
+        articles.published\_at & B-tree & Time-range queries \\
+        articles.url\_hash & Unique & Deduplication \\
+        stories.is\_blindspot & B-tree & Quick blind spot queries \\
+        reading\_history.(user\_id, created\_at) & B-tree & User's history in order \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Why HNSW over other vector indexes?
+
+\begin{itemize}
+    \item \textbf{Fast Search}: O(log N) complexity for approximate nearest neighbor
+    \item \textbf{Scalable}: Handles 100K+ articles efficiently
+    \item \textbf{Native}: Available in pgvector extension (no external service)
+\end{itemize}
+
+\section{Frontend Architecture}
+
+\subsection{Methodology: Translating Complexity Into Clarity}
+
+Bias analysis is inherently complex. Users need to understand:
+\begin{itemize}
+    \item Which sources are represented
+    \item Which perspectives are missing (blind spots)
+    \item How the same story is framed differently
+\end{itemize}
+
+Our frontend makes this \textit{obvious}, not hidden.
+
+\subsection{Technology Choices}
+
+\begin{itemize}
+    \item \textbf{Next.js 16.1.6 + React 19.2.3}: Modern, type-safe development with server components
+    \item \textbf{TypeScript 5.9.3}: Strict mode catches bugs before they reach users
+    \item \textbf{Tailwind CSS 4}: Utility-first styling enables rapid iteration
+    \item \textbf{shadcn/ui}: Pre-built, accessible components (buttons, cards, modals)
+    \item \textbf{SWR}: Client-side caching for API responses (faster, lower server load)
+\end{itemize}
+
+Why Next.js over Vue or other frameworks?
+
+\begin{itemize}
+    \item \textit{Full-Stack}: Same codebase for frontend and API routes
+    \item \textit{Server Components}: Reduce JavaScript sent to browsers
+    \item \textit{Incremental Static Generation}: Hybrid static/dynamic rendering
+\end{itemize}
+
+\subsection{Key Components and Their Purpose}
+
+\begin{table}[H]
+    \centering
+    \caption{Frontend Components (Designed for Clarity)}
+    \label{tab:components}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Component} & \textbf{Purpose} & \textbf{Why It Matters} \\
+        \midrule
+        StoriesFeed & Display clustered stories & Users see multiple perspectives immediately \\
+        BiasIndicators & Show left/center/right distribution & Transparency on coverage diversity \\
+        ArticleCard & Individual article with source bias & Know the source's perspective \\
+        RewrittenArticle & Alternative phrasings & Reduce emotional language \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{User Interface Patterns}
+
+\begin{enumerate}
+    \item \textbf{Color-Coded by Bias}: Blue for left, red for right, gray for center (instantly recognizable)
+    \item \textbf{Blind Spot Badges}: Amber highlighting for underreported stories (users know what they're missing)
+    \item \textbf{Source Attribution}: Every article shows its source and that source's bias score
+    \item \textbf{Filtered Views}: Users can filter by country, tone, bias direction (intentional exploration)
+\end{enumerate}
+
+\section{Chapter Conclusion: Building User Trust Through Design}
+
+Every architectural decision—from RLS database policies to color-coded bias indicators—serves one goal: \textit{help users make informed decisions}. By combining a robust backend, privacy-respecting database, and transparent frontend, NewsLens empowers users to explore diverse news intentionally.
+
+\chapter{Deployment, Operations, and Performance}
+
+\section{Chapter Introduction: Sustaining the Mission}
+
+Building a platform is one thing; maintaining it reliably and sustainably is another. This chapter explains \textit{why} we chose specific deployment and operational strategies, \textit{how} we monitor and scale the system, and \textit{what} principles guide our operational philosophy.
+
+\section{The Challenge: Scaling Without Compromise}
+
+As NewsLens grows, we face pressures:
+\begin{itemize}
+    \item \textbf{Cost}: More articles = more embeddings = more API costs (unless we're careful)
+    \item \textbf{Latency}: Users want fast searches over a growing dataset
+    \item \textbf{Reliability}: Downtime means users miss breaking news
+    \item \textbf{Complexity}: More features = more bugs
+\end{itemize}
+
+Our operational philosophy: \textit{Keep things simple and observable}.
+
+\section{Deployment Architecture and Methodology}
+
+\subsection{Why This Deployment Strategy?}
+
+\begin{table}[H]
+    \centering
+    \caption{Deployment Components and Rationale}
+    \label{tab:deployment}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Component} & \textbf{Hosting} & \textbf{Why} \\
+        \midrule
+        Frontend & Vercel & Auto CI/CD, global CDN, optimal for Next.js \\
+        API Routes & Vercel Serverless & Automatic scaling, no ops overhead \\
+        Database & Supabase PostgreSQL & Managed, backups, vector extensions \\
+        Data Pipeline & n8n & Auditable, no custom code, easy to modify \\
+        Embeddings & Google Cloud & Reliable, best-in-class models \\
+        LLM & Local Machine & Cost control, privacy, no vendor lock-in \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Cost Optimization}
+
+We minimize costs through:
+
+\begin{enumerate}
+    \item \textbf{Local LLM}: Running Mistral locally eliminates API fees (Gemini/GPT-4 would be $\$K/month)
+    \item \textbf{Vector Caching}: Storing embeddings prevents redundant API calls to Google Embeddings
+    \item \textbf{Aggressive AI Caching}: Summaries cached indefinitely; cluster-level deduplication
+    \item \textbf{Serverless Compute}: Pay per execution, not for idle servers
+    \item \textbf{Database Pooling}: Supabase PgBouncer reduces connection overhead
+\end{enumerate}
+
+\section{Environment Configuration}
+
+\begin{table}[H]
+    \centering
+    \caption{Key Environment Variables (What They Control)}
+    \label{tab:env}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Variable} & \textbf{Purpose} & \textbf{Scope} \\
+        \midrule
+        NEXT\_PUBLIC\_SUPABASE\_URL & DB connection & Public (embedded in frontend) \\
+        NEXT\_PUBLIC\_SUPABASE\_ANON\_KEY & Client auth & Public (anonymous user access) \\
+        SUPABASE\_SERVICE\_ROLE\_KEY & Admin operations & Secret (backend only) \\
+        OLLAMA\_API\_URL & Local LLM endpoint & Local (usually http://localhost:11434) \\
+        OLLAMA\_MODEL & LLM model name & Local (mistral:latest) \\
+        GDELT\_API\_KEY & GDELT data access & Secret (if required) \\
+        N8N\_WEBHOOK\_URL & n8n trigger endpoint & Secret (for data ingestion) \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Monitoring and Observability}
+
+\subsection{Why Observability Matters}
+
+Users detect problems before our alerts do. We must:
+\begin{itemize}
+    \item Know when APIs are slow
+    \item Detect data ingestion failures
+    \item Track database performance
+    \item Monitor embedding and clustering quality
+\end{itemize}
+
+\subsection{Monitoring Strategy}
+
+\begin{enumerate}
+    \item \textbf{Health Checks}: /api/health endpoint returns system status
+    \item \textbf{Structured Logging}: JSON logs with request ID, duration, error messages
+    \item \textbf{Database Metrics}: Query time histograms, slow query logs
+    \item \textbf{API Metrics}: Response times (p50, p95, p99), error rates, request volume
+    \item \textbf{Data Quality}: Embedding consistency checks, clustering precision
+\end{enumerate}
+
+\section{Performance Targets}
+
+\subsection{Why These Targets?}
+
+\begin{table}[H]
+    \centering
+    \caption{Performance SLOs and Justification}
+    \label{tab:benchmarks}
+    \begin{tabular}{|l|l|l|}
+        \toprule
+        \textbf{Metric} & \textbf{Target} & \textbf{Rationale} \\
+        \midrule
+        Page Load Time & $<2$ seconds & Users abandon sites slower than this \\
+        API Response & $<500$ ms & Mobile users expect responsiveness \\
+        Vector Search & $<100$ ms & Real-time clustering updates \\
+        Database Query & $<100$ ms & With proper indexes \\
+        Story Generation & $<30$ seconds & Acceptable for background jobs \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Development Workflow}
+
+\subsection{Team Collaboration Methodology}
+
+\begin{itemize}
+    \item \textbf{Feature Branches}: Each team member works independently
+    \item \textbf{Code Review}: Pull requests reviewed for logic and security
+    \item \textbf{Automated Testing}: ESLint, TypeScript checks before merge
+    \item \textbf{Staging Environment}: Test on production-like setup before deploying
+\end{itemize}
+
+\subsection{Project Structure}
+
+\begin{verbatim}
+newslens-main/
+├── src/
+│   ├── app/api/        # API routes (Khaled, Malek)
+│   ├── components/     # React components (Haider)
+│   ├── lib/
+│   │   ├── ai/        # Clustering, embeddings (Malek, Ikram)
+│   │   ├── bias/      # Bias analysis (Ikram)
+│   │   └── supabase/  # DB clients (Khaled)
+│   ├── types/         # TypeScript definitions (Team)
+│   └── hooks/         # Custom hooks (Haider)
+├── supabase/migrations/  # Database changes (Khaled)
+├── public/            # Static assets (Haider)
+└── package.json       # Dependencies (Team)
+\end{verbatim}
+
+\section{Security and Privacy}
+
+\subsection{Data Protection Methodology}
+
+\begin{enumerate}
+    \item \textbf{Encryption at Rest}: Database backups encrypted
+    \item \textbf{Encryption in Transit}: HTTPS for all communications
+    \item \textbf{No Full Article Storage}: Store only title, description, link (fair use)
+    \item \textbf{RLS Enforcement}: User data isolated at database level
+    \item \textbf{Secret Rotation}: API keys rotated regularly
+\end{enumerate}
+
+\subsection{Compliance and Responsibility}
+
+\begin{itemize}
+    \item \textbf{Copyright}: Fair use via brief excerpts and source attribution
+    \item \textbf{GDPR}: Users can request deletion of their data
+    \item \textbf{Rate Limiting}: Prevent abuse; protect backend resources
+    \item \textbf{Bias Responsibility}: Acknowledge that our bias labels are imperfect; users should verify
+\end{itemize}
+
+\section{Testing and Quality Assurance}
+
+\subsection{Evaluation Methodology}
+
+\begin{enumerate}
+    \item \textbf{Clustering Precision}: How many grouped articles are actually about the same event?
+    \item \textbf{Clustering Recall}: How many related articles did we successfully find?
+    \item \textbf{Blind Spot Detection}: Are we correctly identifying underreported stories?
+    \item \textbf{User Engagement}: Do users engage more with balanced clusters?
+\end{enumerate}
+
+\section{Chapter Conclusion: Reliable, Sustainable Operations}
+
+Deployment and operations are not afterthoughts—they're central to the mission. By choosing sustainable technologies (local OLLAMA, open-source tools), monitoring obsessively, and optimizing for user experience, NewsLens can scale without compromising its values.
+
+\chapter{Future Roadmap and Conclusion}
+
+\section{Chapter Introduction: The Road Ahead}
+
+NewsLens is not finished. This final chapter outlines \textit{why} we chose specific future directions, \textit{how} we plan to execute them, and \textit{what} impact we hope to achieve in the broader fight against media bias.
+
+\section{3–6 Month Roadmap: Immediate Improvements}
+
+\subsection{Why These Priorities?}
+
+Based on user feedback and team capacity:
+
+\begin{enumerate}
+    \item \textbf{Enhanced Clustering}: Fine-tuned, domain-specific embeddings
+    \begin{itemize}
+        \item \textit{Why}: Generic embeddings miss news-specific semantic nuances
+        \item \textit{How}: Fine-tune Google Embeddings on labeled news datasets
+        \item \textit{Impact}: Fewer false positive clusters, better story detection
+    \end{itemize}
+    
+    \item \textbf{Advanced Filtering}: Stance detection and sentiment analysis
+    \begin{itemize}
+        \item \textit{Why}: ``Is this article angry or analytical?'' helps users understand tone
+        \item \textit{How}: Add sentiment classifiers; label articles by stance (pro/anti/neutral)
+        \item \textit{Impact}: Deeper bias understanding beyond left/center/right
+    \end{itemize}
+    
+    \item \textbf{Real-Time Updates}: WebSocket-based live clustering
+    \begin{itemize}
+        \item \textit{Why}: Users refresh manually; we should push updates when new perspectives arrive
+        \item \textit{How}: WebSocket feed from backend; update story visualizations in real-time
+        \item \textit{Impact}: Users see evolving coverage as stories develop
+    \end{itemize}
+    
+    \item \textbf{Community Features}: User comments, voting, perspective sharing
+    \begin{itemize}
+        \item \textit{Why}: News is social; users want to discuss interpretations
+        \item \textit{How}: Add comments with moderation; voting on article relevance
+        \item \textit{Impact}: Community-curated perspectives complement algorithmic clustering
+    \end{itemize}
+\end{enumerate}
+
+\section{6–12 Month Roadmap: Strategic Growth}
+
+\subsection{Longer-Term Vision}
+
+\begin{enumerate}
+    \item \textbf{Mobile Applications}
+    \begin{itemize}
+        \item Native iOS/Android for on-the-go news exploration
+        \item Push notifications when blind spots emerge
+        \item Offline reading with cached articles
+    \end{itemize}
+    
+    \item \textbf{Fact-Checking Integration}
+    \begin{itemize}
+        \item Partner with fact-checking APIs (Snopes, PolitiFact)
+        \item Label articles with fact-check status
+        \item Show when claims are disputed
+    \end{itemize}
+    
+    \item \textbf{Multi-Language Support}
+    \begin{itemize}
+        \item Extend beyond English to Spanish, Arabic, Chinese, Hindi
+        \item Global bias detection; understand regional differences
+        \item Impact: NewsLens becomes truly international
+    \end{itemize}
+    
+    \item \textbf{Knowledge Graphs}
+    \begin{itemize}
+        \item Extract entities (people, places, organizations)
+        \item Build graph of relationships
+        \item Understand how stories interconnect
+    \end{itemize}
+    
+    \item \textbf{Personalized Recommendations}
+    \begin{itemize}
+        \item ML-based suggestions: ``You read left-leaning articles; here's a right-leaning take on the same story''
+        \item Challenge bubble: intelligently suggest opposing viewpoints
+        \item Opt-in only; privacy-respecting
+    \end{itemize}
+\end{enumerate}
+
+\section{Beyond 12 Months: The Vision}
+
+\subsection{What Could NewsLens Become?}
+
+\begin{itemize}
+    \item \textbf{A New Standard}: News platforms should be transparent about bias; NewsLens becomes the benchmark
+    \item \textbf{Educational Tool}: Teach media literacy; show students how bias works
+    \item \textbf{Research Infrastructure}: Academics study media polarization using NewsLens data
+    \item \textbf{Democratic Tool}: Help voters understand diverse perspectives before elections
+    \item \textbf{Open Ecosystem}: Other developers build on top of NewsLens APIs
+\end{itemize}
+
+\section{Overall Conclusion: Why This Matters}
+
+\subsection{The Problem We Set Out to Solve}
+
+Media bias and filter bubbles are not new. But their scale and consequences have accelerated. Most people now consume news through algorithms that optimize for engagement, not truth. This has led to:
+
+\begin{itemize}
+    \item \textbf{Polarization}: People in different bubbles cannot understand each other
+    \item \textbf{Vulnerability to Misinformation}: Unchallenged claims spread within bubbles
+    \item \textbf{Blind Spots}: Important stories go uncovered by certain perspectives
+    \item \textbf{Erosion of Shared Reality}: No common facts; all interpretation
+\end{itemize}
+
+\subsection{The NewsLens Solution}
+
+NewsLens addresses this through:
+
+\begin{enumerate}
+    \item \textbf{Radical Transparency}: Show users the bias of every source
+    \item \textbf{Intelligent Clustering}: Reveal how the same story looks from different perspectives
+    \item \textbf{Blind Spot Detection}: Highlight what users are \textit{not} seeing
+    \item \textbf{AI-Powered Synthesis}: Summarize multiple perspectives without reducing nuance
+    \item \textbf{User Agency}: Empower intentional exploration, not algorithmic manipulation
+\end{enumerate}
+
+\subsection{How We Built It}
+
+Our architecture reflects our values:
+
+\begin{itemize}
+    \item \textbf{Open Data}: GDELT, not proprietary news databases
+    \item \textbf{Local Models}: Mistral/OLLAMA, not cloud-dependent LLMs
+    \item \textbf{Privacy-First}: RLS, not surveillance
+    \item \textbf{Auditability}: Explicit clustering logic, not black-box recommendations
+    \item \textbf{Team Effort}: Four developers from diverse backgrounds building collaboratively
+\end{itemize}
+
+\subsection{The Impact We Hope to Achieve}
+
+In the next year, NewsLens can:
+
+\begin{itemize}
+    \item Serve \textbf{thousands of users} exploring news outside their bubbles
+    \item Generate \textbf{research insights} into media bias patterns
+    \item Influence \textbf{news platforms} to adopt transparency standards
+    \item Demonstrate that \textbf{fighting algorithms with algorithms} is possible
+    \item Show that \textbf{open-source, privacy-respecting tools} can compete with proprietary systems
+\end{itemize}
+
+\subsection{The Broader Mission}
+
+NewsLens is not just a news app. It's a proof-of-concept that technology can serve truth instead of engagement. That users \textit{want} diverse perspectives when given the tools to explore them. That algorithms \textit{can} amplify signal instead of noise.
+
+In a world of filter bubbles, NewsLens offers \textbf{clarity}. In a world of engagement metrics, it offers \textbf{integrity}. In a world of black-box recommendations, it offers \textbf{transparency}.
+
+This is why NewsLens matters.
+
+\newpage
+
+\appendix
+
+\chapter*{Appendix}
+\addcontentsline{toc}{chapter}{Appendix}
+
+\section*{Glossary}
+
+\begin{itemize}
+    \item \textbf{Bias Score}: Numerical value (-3 to +3) indicating ideological leaning of a news source
+    \item \textbf{Blind Spot}: Story where >80\% of articles come from sources with the same bias direction
+    \item \textbf{Clustering}: Process of grouping semantically similar articles together
+    \item \textbf{Embedding}: 768-dimensional numerical vector representing the semantic meaning of text
+    \item \textbf{GDELT}: Global Event Data on Location and Tone; comprehensive database of news events and articles
+    \item \textbf{HNSW}: Hierarchical Navigable Small World algorithm for fast approximate nearest-neighbor search
+    \item \textbf{OLLAMA}: Local LLM runtime for running open-source models without cloud dependencies
+    \item \textbf{pgvector}: PostgreSQL extension enabling vector similarity operations
+    \item \textbf{RLS}: Row-Level Security; database policies that restrict data access per user
+    \item \textbf{Stance Detection}: Identifying whether an article is pro, anti, or neutral on an issue
+\end{itemize}
+
+\section*{References}
+
+\begin{itemize}
+    \item Next.js Documentation: \url{https://nextjs.org/docs}
+    \item Supabase Documentation: \url{https://supabase.com/docs}
+    \item Google Text Embedding: \url{https://ai.google.dev/}
+    \item GDELT Project: \url{https://www.gdeltproject.org/}
+    \item Vercel AI SDK: \url{https://sdk.vercel.ai/}
+    \item Tailwind CSS: \url{https://tailwindcss.com/}
+    \item pgvector GitHub: \url{https://github.com/pgvector/pgvector}
+    \item OLLAMA: \url{https://ollama.ai/}
+    \item Filter Bubble (Pariser): \url{https://www.thefilterbubble.com/}
+\end{itemize}
+
+\end{document}

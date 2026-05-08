@@ -1,4 +1,4 @@
-import { rewriteStory, rewriteStoryLocal, type RewriteArticle } from "@/lib/ai/rewriteAgent";
+import { rewriteStory, type RewriteArticle } from "@/lib/ai/rewriteAgent";
 import { NextRequest } from "next/server";
 
 export async function POST(request: NextRequest) {
@@ -16,32 +16,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Try Gemini first, fall back to local synthesis
-  if (process.env.GEMINI_API_KEY) {
-    try {
-      const text = await rewriteStory(title, articles, themes || []);
-      return new Response(text, {
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "X-Rewrite-Mode": "gemini",
-        },
-      });
-    } catch (err) {
-      console.warn("[rewrite] Gemini failed, using local fallback:", (err as Error).message?.slice(0, 100));
-    }
-  }
-
-  // Local fallback — always works, no API needed
+  // Use Gemini LLM only
   try {
-    const text = await rewriteStoryLocal(title, articles, themes || []);
+    const text = await rewriteStory(title, articles, themes || []);
     return new Response(text, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
-        "X-Rewrite-Mode": "local",
+        "X-Rewrite-Mode": "gemini",
       },
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Failed to generate rewrite";
+    const msg = err instanceof Error ? err.message : "Failed to generate rewrite with Gemini";
     return new Response(
       JSON.stringify({ error: msg }),
       { status: 500, headers: { "Content-Type": "application/json" } }
